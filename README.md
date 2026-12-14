@@ -75,3 +75,7 @@ func main() {
 	nexServer.Listen(60000)
 }
 ```
+
+## Dependency checks
+
+Use Go 1.25 or newer. Run `GOWORK=off go test ./...` from the module root to check the standalone build.
