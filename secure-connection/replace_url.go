@@ -17,7 +17,7 @@ func (commonProtocol *CommonProtocol) replaceURL(err error, packet nex.PacketInt
 	connection := packet.Sender().(*nex.PRUDPConnection)
 	endpoint := connection.Endpoint()
 
-	for i, station := range connection.StationURLs  {
+	for i, station := range connection.StationURLs {
 		currentStationAddress, currentStationAddressOk := station.Address()
 		currentStationPort, currentStationPortOk := station.PortNumber()
 		oldStationAddress, oldStationAddressOk := target.Address()
@@ -30,11 +30,28 @@ func (commonProtocol *CommonProtocol) replaceURL(err error, packet nex.PacketInt
 				newStation := url.Copy().(types.StationURL)
 
 				newStation.SetPrincipalID(connection.PID())
+				if rvcid, ok := newStation.RVConnectionID(); !ok || rvcid == 0 {
+					if prevRVCID, prevOK := station.RVConnectionID(); prevOK && prevRVCID != 0 {
+						newStation.SetRVConnectionID(prevRVCID)
+					} else if connection.ID != 0 {
+						newStation.SetRVConnectionID(connection.ID)
+					}
+				}
+				if common_globals.ClassifyStationURL(newStation) == common_globals.NATUnknown && common_globals.ClassifyStationURL(station) != common_globals.NATUnknown {
+					if natm, ok := station.NATMapping(); ok {
+						newStation.SetNATMapping(natm)
+					}
+					if natf, ok := station.NATFiltering(); ok {
+						newStation.SetNATFiltering(natf)
+					}
+				}
 
 				connection.StationURLs[i] = newStation
 			}
 		}
 	}
+
+	common_globals.RecordPeerNATFromStationURL(connection, url)
 
 	rmcResponse := nex.NewRMCSuccess(endpoint, nil)
 	rmcResponse.ProtocolID = secure_connection.ProtocolID

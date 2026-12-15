@@ -107,7 +107,12 @@ func DisconnectParticipant(manager *common_globals.MatchmakingManager, connectio
 			ownerPID, nexError = MigrateGatheringOwnership(manager, connection, gathering, participants)
 			if nexError != nil {
 				common_globals.Logger.Error(nexError.Error())
+				continue
 			}
+			if ownerPID == 0 {
+				continue
+			}
+			gathering.OwnerPID = types.NewPID(ownerPID)
 		}
 
 		// * If the host has disconnected, set the owner as the new host. We can guarantee that the ownerPID is not zero,

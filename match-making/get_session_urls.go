@@ -31,6 +31,24 @@ func (commonProtocol *CommonProtocol) getSessionURLs(err error, packet nex.Packe
 		return nil, nex.NewError(nex.ResultCodes.RendezVous.PermissionDenied, "change_error")
 	}
 
+	if !connection.PID().Equals(gathering.HostPID) && !connection.PID().Equals(gathering.OwnerPID) {
+		peers := make([]uint64, 0, len(participants)+2)
+		peers = append(peers, participants...)
+		if gathering.HostPID != 0 {
+			peers = append(peers, uint64(gathering.HostPID))
+		}
+		if gathering.OwnerPID != 0 {
+			peers = append(peers, uint64(gathering.OwnerPID))
+		}
+		if !common_globals.CanPeerConnectToParticipants(endpoint, connection, common_globals.RemoveDuplicates(peers)) {
+			commonProtocol.manager.Mutex.RUnlock()
+			commonProtocol.manager.Mutex.Lock()
+			database.EndGatheringParticipation(commonProtocol.manager, uint32(gid), connection, "")
+			commonProtocol.manager.Mutex.Unlock()
+			return nil, nex.NewError(nex.ResultCodes.RendezVous.SessionVoid, "incompatible NAT")
+		}
+	}
+
 	host := endpoint.FindConnectionByPID(uint64(gathering.HostPID))
 
 	commonProtocol.manager.Mutex.RUnlock()

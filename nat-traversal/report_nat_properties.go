@@ -17,8 +17,11 @@ func (commonProtocol *CommonProtocol) reportNATProperties(err error, packet nex.
 	connection := packet.Sender().(*nex.PRUDPConnection)
 	endpoint := connection.Endpoint().(*nex.PRUDPEndPoint)
 
-	for _, station := range connection.StationURLs {
-		if !station.IsPublic() {
+	reportedClass := common_globals.RecordPeerNAT(connection, uint32(natmapping), uint32(natfiltering))
+
+	for i := range connection.StationURLs {
+		station := &connection.StationURLs[i]
+		if reportedClass != common_globals.NATUnknown || common_globals.ClassifyStationURL(*station) == common_globals.NATUnknown {
 			station.SetNATMapping(constants.NATMappingProperties(natmapping))
 			station.SetNATFiltering(constants.NATFilteringProperties(natfiltering))
 		}

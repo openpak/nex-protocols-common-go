@@ -55,7 +55,22 @@ func (commonProtocol *CommonProtocol) autoMatchmakeWithParamPostpone(err error, 
 	}
 
 	var resultSession match_making_types.MatchmakeSession
-	if len(resultSessions) == 0 {
+	foundCompatible := false
+	for _, candidate := range resultSessions {
+		compatible := true
+		for _, additionalPID := range autoMatchmakeParam.AdditionalParticipants {
+			if !common_globals.CanJoinGatheringNAT(commonProtocol.manager, additionalPID, candidate.Gathering) {
+				compatible = false
+				break
+			}
+		}
+		if compatible {
+			resultSession = candidate
+			foundCompatible = true
+			break
+		}
+	}
+	if !foundCompatible {
 		resultSession = autoMatchmakeParam.SourceMatchmakeSession.Copy().(match_making_types.MatchmakeSession)
 		nexError = database.CreateMatchmakeSession(commonProtocol.manager, connection, &resultSession)
 		if nexError != nil {
@@ -63,8 +78,6 @@ func (commonProtocol *CommonProtocol) autoMatchmakeWithParamPostpone(err error, 
 			commonProtocol.manager.Mutex.Unlock()
 			return nil, nexError
 		}
-	} else {
-		resultSession = resultSessions[0]
 	}
 
 	participants, nexError := database.JoinMatchmakeSessionWithParticipants(commonProtocol.manager, resultSession, connection, autoMatchmakeParam.AdditionalParticipants, string(autoMatchmakeParam.JoinMessage), constants.JoinMatchmakeSessionBehaviorJoinMyself)

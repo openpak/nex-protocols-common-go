@@ -62,6 +62,10 @@ func CanJoinMatchmakeSession(manager *MatchmakingManager, pid types.PID, matchma
 		}
 	}
 
+	if !CanJoinGatheringNAT(manager, pid, matchmakeSession.Gathering) {
+		return nex.NewError(nex.ResultCodes.RendezVous.SessionVoid, "incompatible NAT")
+	}
+
 	return nil
 }
 

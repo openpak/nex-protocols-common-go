@@ -52,6 +52,7 @@ func FindMatchmakeSessionBySearchCriteria(manager *common_globals.MatchmakingMan
 			g.state,
 			g.description,
 			array_length(g.participants, 1),
+			g.participants,
 			g.started_time,
 			ms.game_mode,
 			ms.attribs,
@@ -288,12 +289,26 @@ func FindMatchmakeSessionBySearchCriteria(manager *common_globals.MatchmakingMan
 
 		// * If the ResultRange inside the MatchmakeSessionSearchCriteria is valid (only present on NEX 4.0+), use that
 		// * Otherwise, use the one given as argument
+		var desiredLimit uint32
 		if searchCriteria.ResultRange.Length != 0 {
-			searchStatement += fmt.Sprintf(` LIMIT %d OFFSET %d`, uint32(searchCriteria.ResultRange.Length), uint32(searchCriteria.ResultRange.Offset))
+			desiredLimit = uint32(searchCriteria.ResultRange.Length)
+			if !isAutoMatchmake {
+				searchStatement += fmt.Sprintf(` LIMIT %d OFFSET %d`, desiredLimit, uint32(searchCriteria.ResultRange.Offset))
+			} else if searchCriteria.ResultRange.Offset != 0 {
+				searchStatement += fmt.Sprintf(` OFFSET %d`, uint32(searchCriteria.ResultRange.Offset))
+			}
 		} else {
-			// * Since we use one ResultRange for all searches, limit the total length to the one specified
-			// * but apply the same offset to all queries
-			searchStatement += fmt.Sprintf(` LIMIT %d OFFSET %d`, uint32(resultRange.Length)-uint32(len(resultMatchmakeSessions)), uint32(resultRange.Offset))
+			if uint32(len(resultMatchmakeSessions)) >= uint32(resultRange.Length) {
+				break
+			}
+			desiredLimit = uint32(resultRange.Length) - uint32(len(resultMatchmakeSessions))
+			if !isAutoMatchmake {
+				// * Since we use one ResultRange for all searches, limit the total length to the one specified
+				// * but apply the same offset to all queries
+				searchStatement += fmt.Sprintf(` LIMIT %d OFFSET %d`, desiredLimit, uint32(resultRange.Offset))
+			} else if resultRange.Offset != 0 {
+				searchStatement += fmt.Sprintf(` OFFSET %d`, uint32(resultRange.Offset))
+			}
 		}
 
 		rows, err := manager.Database.Query(searchStatement,
@@ -311,8 +326,10 @@ func FindMatchmakeSessionBySearchCriteria(manager *common_globals.MatchmakingMan
 			continue
 		}
 
+		var addedForCriteria uint32
 		for rows.Next() {
 			resultMatchmakeSession := match_making_types.NewMatchmakeSession()
+			var participants []uint64
 			var startedTime time.Time
 			var resultAttribs []uint32
 			var resultMatchmakeParam []byte
@@ -329,6 +346,7 @@ func FindMatchmakeSessionBySearchCriteria(manager *common_globals.MatchmakingMan
 				&resultMatchmakeSession.Gathering.State,
 				&resultMatchmakeSession.Gathering.Description,
 				&resultMatchmakeSession.ParticipationCount,
+				pqextended.Array(&participants),
 				&startedTime,
 				&resultMatchmakeSession.GameMode,
 				pqextended.Array(&resultAttribs),
@@ -350,6 +368,20 @@ func FindMatchmakeSessionBySearchCriteria(manager *common_globals.MatchmakingMan
 				continue
 			}
 
+			if isAutoMatchmake {
+				peers := make([]uint64, 0, len(participants)+2)
+				peers = append(peers, participants...)
+				if resultMatchmakeSession.Gathering.HostPID != 0 {
+					peers = append(peers, uint64(resultMatchmakeSession.Gathering.HostPID))
+				}
+				if resultMatchmakeSession.Gathering.OwnerPID != 0 {
+					peers = append(peers, uint64(resultMatchmakeSession.Gathering.OwnerPID))
+				}
+				if !common_globals.CanPeerConnectToParticipants(endpoint, connection, common_globals.RemoveDuplicates(peers)) {
+					continue
+				}
+			}
+
 			resultMatchmakeSession.StartedTime = resultMatchmakeSession.StartedTime.FromTimestamp(startedTime)
 
 			attributesSlice := make([]types.UInt32, len(resultAttribs))
@@ -362,6 +394,10 @@ func FindMatchmakeSessionBySearchCriteria(manager *common_globals.MatchmakingMan
 			resultMatchmakeSession.MatchmakeParam.ExtractFrom(matchmakeParamBytes)
 
 			resultMatchmakeSessions = append(resultMatchmakeSessions, resultMatchmakeSession)
+			addedForCriteria++
+			if isAutoMatchmake && desiredLimit > 0 && addedForCriteria >= desiredLimit {
+				break
+			}
 		}
 
 		rows.Close()

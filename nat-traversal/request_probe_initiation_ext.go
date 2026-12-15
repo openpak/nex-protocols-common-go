@@ -18,6 +18,8 @@ func (commonProtocol *CommonProtocol) requestProbeInitiationExt(err error, packe
 	endpoint := connection.Endpoint().(*nex.PRUDPEndPoint)
 	server := endpoint.Server
 
+	common_globals.RecordPeerNATFromStationURL(connection, types.NewStationURL(stationToProbe))
+
 	rmcResponse := nex.NewRMCSuccess(endpoint, nil)
 	rmcResponse.ProtocolID = nat_traversal.ProtocolID
 	rmcResponse.MethodID = nat_traversal.MethodRequestProbeInitiationExt

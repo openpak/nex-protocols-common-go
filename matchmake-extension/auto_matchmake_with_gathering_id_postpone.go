@@ -46,7 +46,15 @@ func (commonProtocol *CommonProtocol) autoMatchmakeWithGatheringIDPostpone(err e
 	}
 
 	var resultSession match_making_types.MatchmakeSession
-	if len(resultSessions) == 0 {
+	foundCompatible := false
+	for _, candidate := range resultSessions {
+		if common_globals.CanJoinGatheringNAT(commonProtocol.manager, connection.PID(), candidate.Gathering) {
+			resultSession = candidate
+			foundCompatible = true
+			break
+		}
+	}
+	if !foundCompatible {
 		resultSession = anyGathering.Object.Copy().(match_making_types.MatchmakeSession)
 		nexError = database.CreateMatchmakeSession(commonProtocol.manager, connection, &resultSession)
 		if nexError != nil {
@@ -54,8 +62,6 @@ func (commonProtocol *CommonProtocol) autoMatchmakeWithGatheringIDPostpone(err e
 			commonProtocol.manager.Mutex.Unlock()
 			return nil, nexError
 		}
-	} else {
-		resultSession = resultSessions[0]
 	}
 
 	participants, nexError := database.JoinMatchmakeSession(commonProtocol.manager, resultSession, connection, 1, string(strMessage))
@@ -82,7 +88,7 @@ func (commonProtocol *CommonProtocol) autoMatchmakeWithGatheringIDPostpone(err e
 	rmcResponse.MethodID = matchmake_extension.MethodAutoMatchmakeWithGatheringIDPostpone
 	rmcResponse.CallID = callID
 
-	if commonProtocol.OnAfterAutoMatchmakeWithParamPostpone != nil {
+	if commonProtocol.OnAfterAutoMatchmakeWithGatheringIDPostpone != nil {
 		go commonProtocol.OnAfterAutoMatchmakeWithGatheringIDPostpone(packet, lstGID)
 	}
 

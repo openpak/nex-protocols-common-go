@@ -1,7 +1,6 @@
 package database
 
 import (
-	"database/sql"
 	"time"
 
 	"github.com/PretendoNetwork/nex-go/v2"
@@ -32,6 +31,7 @@ func FindMatchmakeSession(manager *common_globals.MatchmakingManager, connection
 		g.state,
 		g.description,
 		array_length(g.participants, 1),
+		g.participants,
 		g.started_time,
 		ms.game_mode,
 		ms.attribs,
@@ -75,13 +75,8 @@ func FindMatchmakeSession(manager *common_globals.MatchmakingManager, connection
 		friendList = manager.GetUserFriendPIDs(uint32(connection.PID()))
 	}
 
-	resultMatchmakeSession := match_making_types.NewMatchmakeSession()
-	var startedTime time.Time
-	var resultAttribs []uint32
-	var resultMatchmakeParam []byte
-
 	// * For simplicity, we will only compare the values that exist on a MatchmakeSessionSearchCriteria
-	err := manager.Database.QueryRow(searchStatement,
+	rows, err := manager.Database.Query(searchStatement,
 		searchMatchmakeSession.Gathering.MaximumParticipants,
 		searchMatchmakeSession.Gathering.MinimumParticipants,
 		searchMatchmakeSession.GameMode,
@@ -94,52 +89,82 @@ func FindMatchmakeSession(manager *common_globals.MatchmakingManager, connection
 		searchMatchmakeSession.MatchmakeSystemType,
 		searchMatchmakeSession.CodeWord,
 		pqextended.Array(friendList),
-	).Scan(
-		&resultMatchmakeSession.Gathering.ID,
-		&resultMatchmakeSession.Gathering.OwnerPID,
-		&resultMatchmakeSession.Gathering.HostPID,
-		&resultMatchmakeSession.Gathering.MinimumParticipants,
-		&resultMatchmakeSession.Gathering.MaximumParticipants,
-		&resultMatchmakeSession.Gathering.ParticipationPolicy,
-		&resultMatchmakeSession.Gathering.PolicyArgument,
-		&resultMatchmakeSession.Gathering.Flags,
-		&resultMatchmakeSession.Gathering.State,
-		&resultMatchmakeSession.Gathering.Description,
-		&resultMatchmakeSession.ParticipationCount,
-		&startedTime,
-		&resultMatchmakeSession.GameMode,
-		pqextended.Array(&resultAttribs),
-		&resultMatchmakeSession.OpenParticipation,
-		&resultMatchmakeSession.MatchmakeSystemType,
-		&resultMatchmakeSession.ApplicationBuffer,
-		&resultMatchmakeSession.ProgressScore,
-		&resultMatchmakeSession.SessionKey,
-		&resultMatchmakeSession.Option0,
-		&resultMatchmakeParam,
-		&resultMatchmakeSession.UserPassword,
-		&resultMatchmakeSession.ReferGID,
-		&resultMatchmakeSession.UserPasswordEnabled,
-		&resultMatchmakeSession.SystemPasswordEnabled,
-		&resultMatchmakeSession.CodeWord,
 	)
 	if err != nil {
-		if err == sql.ErrNoRows {
-			return nil, nil
-		} else {
-			return nil, nex.NewError(nex.ResultCodes.Core.Unknown, err.Error())
+		return nil, nex.NewError(nex.ResultCodes.Core.Unknown, err.Error())
+	}
+	defer rows.Close()
+
+	for rows.Next() {
+		resultMatchmakeSession := match_making_types.NewMatchmakeSession()
+		var participants []uint64
+		var startedTime time.Time
+		var resultAttribs []uint32
+		var resultMatchmakeParam []byte
+
+		err = rows.Scan(
+			&resultMatchmakeSession.Gathering.ID,
+			&resultMatchmakeSession.Gathering.OwnerPID,
+			&resultMatchmakeSession.Gathering.HostPID,
+			&resultMatchmakeSession.Gathering.MinimumParticipants,
+			&resultMatchmakeSession.Gathering.MaximumParticipants,
+			&resultMatchmakeSession.Gathering.ParticipationPolicy,
+			&resultMatchmakeSession.Gathering.PolicyArgument,
+			&resultMatchmakeSession.Gathering.Flags,
+			&resultMatchmakeSession.Gathering.State,
+			&resultMatchmakeSession.Gathering.Description,
+			&resultMatchmakeSession.ParticipationCount,
+			pqextended.Array(&participants),
+			&startedTime,
+			&resultMatchmakeSession.GameMode,
+			pqextended.Array(&resultAttribs),
+			&resultMatchmakeSession.OpenParticipation,
+			&resultMatchmakeSession.MatchmakeSystemType,
+			&resultMatchmakeSession.ApplicationBuffer,
+			&resultMatchmakeSession.ProgressScore,
+			&resultMatchmakeSession.SessionKey,
+			&resultMatchmakeSession.Option0,
+			&resultMatchmakeParam,
+			&resultMatchmakeSession.UserPassword,
+			&resultMatchmakeSession.ReferGID,
+			&resultMatchmakeSession.UserPasswordEnabled,
+			&resultMatchmakeSession.SystemPasswordEnabled,
+			&resultMatchmakeSession.CodeWord,
+		)
+		if err != nil {
+			common_globals.Logger.Critical(err.Error())
+			continue
 		}
+
+		peers := make([]uint64, 0, len(participants)+2)
+		peers = append(peers, participants...)
+		if resultMatchmakeSession.Gathering.HostPID != 0 {
+			peers = append(peers, uint64(resultMatchmakeSession.Gathering.HostPID))
+		}
+		if resultMatchmakeSession.Gathering.OwnerPID != 0 {
+			peers = append(peers, uint64(resultMatchmakeSession.Gathering.OwnerPID))
+		}
+		if !common_globals.CanPeerConnectToParticipants(endpoint, connection, common_globals.RemoveDuplicates(peers)) {
+			continue
+		}
+
+		resultMatchmakeSession.StartedTime = resultMatchmakeSession.StartedTime.FromTimestamp(startedTime)
+
+		attributesSlice := make([]types.UInt32, len(resultAttribs))
+		for i, value := range resultAttribs {
+			attributesSlice[i] = types.NewUInt32(value)
+		}
+		resultMatchmakeSession.Attributes = attributesSlice
+
+		matchmakeParamBytes := nex.NewByteStreamIn(resultMatchmakeParam, endpoint.LibraryVersions(), endpoint.ByteStreamSettings())
+		resultMatchmakeSession.MatchmakeParam.ExtractFrom(matchmakeParamBytes)
+
+		return &resultMatchmakeSession, nil
 	}
 
-	resultMatchmakeSession.StartedTime = resultMatchmakeSession.StartedTime.FromTimestamp(startedTime)
-
-	attributesSlice := make([]types.UInt32, len(resultAttribs))
-	for i, value := range resultAttribs {
-		attributesSlice[i] = types.NewUInt32(value)
+	if err := rows.Err(); err != nil {
+		return nil, nex.NewError(nex.ResultCodes.Core.Unknown, err.Error())
 	}
-	resultMatchmakeSession.Attributes = attributesSlice
 
-	matchmakeParamBytes := nex.NewByteStreamIn(resultMatchmakeParam, endpoint.LibraryVersions(), endpoint.ByteStreamSettings())
-	resultMatchmakeSession.MatchmakeParam.ExtractFrom(matchmakeParamBytes)
-
-	return &resultMatchmakeSession, nil
+	return nil, nil
 }

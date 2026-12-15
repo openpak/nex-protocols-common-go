@@ -69,6 +69,10 @@ func EndGatheringParticipation(manager *common_globals.MatchmakingManager, gathe
 		if nexError != nil {
 			return nexError
 		}
+		if ownerPID == 0 {
+			return nil
+		}
+		gathering.OwnerPID = types.NewPID(ownerPID)
 	}
 
 	// * If the host has disconnected, set the owner as the new host. We can guarantee that the ownerPID is not zero,
@@ -86,7 +90,7 @@ func EndGatheringParticipation(manager *common_globals.MatchmakingManager, gathe
 		oEvent.Param1 = types.UInt64(gatheringID)
 
 		// TODO - Should the notification actually be sent to all participants?
-		common_globals.SendNotificationEvent(connection.Endpoint().(*nex.PRUDPEndPoint), oEvent, common_globals.RemoveDuplicates(participants))
+		common_globals.SendNotificationEvent(connection.Endpoint().(*nex.PRUDPEndPoint), oEvent, common_globals.RemoveDuplicates(newParticipants))
 
 		nexError = tracking.LogChangeHost(manager.Database, connection.PID(), gatheringID, gathering.HostPID, types.NewPID(ownerPID))
 		if nexError != nil {
@@ -106,7 +110,7 @@ func EndGatheringParticipation(manager *common_globals.MatchmakingManager, gathe
 
 	// * When the VerboseParticipants or VerboseParticipantsEx flags are set, all participant notification events are sent to everyone
 	if gathering.Flags.HasFlag(match_making_constants.GatheringFlagNotifyParticipationEventsToAllParticipants) || gathering.Flags.HasFlag(match_making_constants.GatheringFlagNotifyParticipationEventsToAllParticipantsReproducibly) {
-		participationEndedTargets = common_globals.RemoveDuplicates(participants)
+		participationEndedTargets = common_globals.RemoveDuplicates(newParticipants)
 	} else {
 		participationEndedTargets = []uint64{uint64(gathering.OwnerPID)}
 	}

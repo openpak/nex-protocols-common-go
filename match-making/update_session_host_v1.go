@@ -31,7 +31,7 @@ func (commonProtocol *CommonProtocol) updateSessionHostV1(err error, packet nex.
 	connection := packet.Sender().(*nex.PRUDPConnection)
 	endpoint := connection.Endpoint().(*nex.PRUDPEndPoint)
 
-	if !slices.Contains(participants, uint64(connection.PID())) {
+	if !slices.Contains(participants, uint64(connection.PID())) || (!gathering.OwnerPID.Equals(connection.PID()) && !gathering.HostPID.Equals(connection.PID())) {
 		commonProtocol.manager.Mutex.Unlock()
 		return nil, nex.NewError(nex.ResultCodes.RendezVous.PermissionDenied, "change_error")
 	}

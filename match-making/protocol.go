@@ -201,6 +201,7 @@ func NewCommonProtocol(protocol match_making.Interface) *CommonProtocol {
 	}
 
 	endpoint.OnConnectionEnded(func(connection *nex.PRUDPConnection) {
+		common_globals.ClearPeerNAT(connection)
 		commonProtocol.manager.Mutex.Lock()
 		database.DisconnectParticipant(commonProtocol.manager, connection)
 		commonProtocol.manager.Mutex.Unlock()

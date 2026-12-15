@@ -81,8 +81,16 @@ func (commonProtocol *CommonProtocol) register(err error, packet nex.PacketInter
 
 			publicStation.SetAddress(address)
 			publicStation.SetPortNumber(port)
-			publicStation.SetNATFiltering(constants.UnknownNATFiltering)
-			publicStation.SetNATMapping(constants.UnknownNATMapping)
+			if natf, ok := localStation.NATFiltering(); ok {
+				publicStation.SetNATFiltering(natf)
+			} else {
+				publicStation.SetNATFiltering(constants.UnknownNATFiltering)
+			}
+			if natm, ok := localStation.NATMapping(); ok {
+				publicStation.SetNATMapping(natm)
+			} else {
+				publicStation.SetNATMapping(constants.UnknownNATMapping)
+			}
 			publicStation.SetType(uint8(constants.StationURLFlagPublic) | uint8(constants.StationURLFlagBehindNAT))
 		}
 
@@ -94,6 +102,12 @@ func (commonProtocol *CommonProtocol) register(err error, packet nex.PacketInter
 
 		connection.StationURLs = append(connection.StationURLs, *localStation)
 		connection.StationURLs = append(connection.StationURLs, *publicStation)
+
+		for _, stationURL := range vecMyURLs {
+			common_globals.RecordPeerNATFromStationURL(connection, stationURL)
+		}
+		common_globals.RecordPeerNATFromStationURL(connection, *localStation)
+		common_globals.RecordPeerNATFromStationURL(connection, *publicStation)
 
 		retval = types.NewQResultSuccess(nex.ResultCodes.Core.Unknown)
 		pidConnectionID = types.NewUInt32(connection.ID)

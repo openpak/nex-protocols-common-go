@@ -54,5 +54,9 @@ func NewCommonProtocol(protocol secure_connection.Interface) *CommonProtocol {
 	protocol.SetHandlerSendReport(commonProtocol.sendReport)
 	protocol.SetHandlerTestConnectivity(commonProtocol.testConnectivity)
 
+	if prudpEndpoint, ok := protocol.Endpoint().(*nex.PRUDPEndPoint); ok && prudpEndpoint != nil {
+		prudpEndpoint.OnConnectionEnded(common_globals.ClearPeerNAT)
+	}
+
 	return commonProtocol
 }

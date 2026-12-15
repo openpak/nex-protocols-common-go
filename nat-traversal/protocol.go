@@ -3,6 +3,7 @@ package nattraversal
 import (
 	"github.com/PretendoNetwork/nex-go/v2"
 	"github.com/PretendoNetwork/nex-go/v2/types"
+	common_globals "github.com/PretendoNetwork/nex-protocols-common-go/v2/globals"
 	nat_traversal "github.com/PretendoNetwork/nex-protocols-go/v2/nat-traversal"
 )
 
@@ -28,6 +29,10 @@ func NewCommonProtocol(protocol nat_traversal.Interface) *CommonProtocol {
 	protocol.SetHandlerReportNATTraversalResult(commonProtocol.reportNATTraversalResult)
 	protocol.SetHandlerGetRelaySignatureKey(commonProtocol.getRelaySignatureKey)
 	protocol.SetHandlerReportNATTraversalResultDetail(commonProtocol.reportNATTraversalResultDetail)
+
+	if prudpEndpoint, ok := protocol.Endpoint().(*nex.PRUDPEndPoint); ok && prudpEndpoint != nil {
+		prudpEndpoint.OnConnectionEnded(common_globals.ClearPeerNAT)
+	}
 
 	return commonProtocol
 }
